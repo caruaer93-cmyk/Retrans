@@ -1,0 +1,1162 @@
+<!DOCTYPE html>
+<html lang="ru" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Симулятор Ретранслятора ФПВ.Технологии 3.3 ГГц</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+          },
+          colors: {
+            tac: {
+              bg: '#070b12',
+              panel: 'rgba(13, 19, 31, 0.88)',
+              card: 'rgba(23, 33, 52, 0.72)',
+              border: 'rgba(56, 189, 248, 0.18)',
+              accent: '#38bdf8',
+              ok: '#22c55e',
+              warn: '#eab308',
+              bad: '#ef4444',
+              jam: '#a855f7'
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Leaflet CSS & JS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+  <style>
+    html, body {
+      height: 100%;
+      margin: 0;
+      padding: 0;
+      background-color: #070b12;
+      color: #e2e8f0;
+      overflow: hidden;
+    }
+    #map {
+      width: 100%;
+      height: 100%;
+      background: #070b12;
+      z-index: 1;
+    }
+    ::-webkit-scrollbar {
+      width: 5px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(100, 116, 139, 0.5);
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(148, 163, 184, 0.7);
+    }
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      background: rgba(30, 41, 59, 0.9);
+      height: 6px;
+      border-radius: 9999px;
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 15px;
+      height: 15px;
+      border-radius: 50%;
+      background: #38bdf8;
+      cursor: pointer;
+      border: 2px solid #070b12;
+      box-shadow: 0 0 10px rgba(56, 189, 248, 0.65);
+    }
+    input[type="range"].jam-slider::-webkit-slider-thumb {
+      background: #a855f7;
+      box-shadow: 0 0 10px rgba(168, 85, 247, 0.65);
+    }
+    input[type="range"].tilt-slider::-webkit-slider-thumb {
+      background: #f59e0b;
+      box-shadow: 0 0 10px rgba(245, 158, 11, 0.65);
+    }
+    .custom-marker-icon {
+      background: transparent;
+      border: none;
+    }
+    .marker-badge {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      border: 2px solid rgba(255, 255, 255, 0.92);
+      font-size: 15px;
+      box-shadow: 0 0 16px rgba(0, 0, 0, 0.75);
+      transition: transform 0.15s ease;
+    }
+    .marker-badge:hover {
+      transform: scale(1.12);
+    }
+    .leaflet-control-layers {
+      background: rgba(13, 19, 31, 0.92) !important;
+      backdrop-filter: blur(12px);
+      color: #e2e8f0 !important;
+      border: 1px solid rgba(56, 189, 248, 0.25) !important;
+      border-radius: 12px !important;
+    }
+    .leaflet-control-layers-expanded {
+      padding: 8px 12px !important;
+    }
+    .glass-panel {
+      background: rgba(13, 19, 31, 0.88);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+    }
+    .glass-card {
+      background: rgba(23, 33, 52, 0.72);
+      border: 1px solid rgba(148, 163, 184, 0.16);
+    }
+  </style>
+</head>
+<body class="flex flex-col md:flex-row h-screen w-screen overflow-hidden font-sans">
+
+  <!-- ЛЕВАЯ ТАКТИЧЕСКАЯ ПАНЕЛЬ -->
+  <aside id="sidebar" class="w-full md:w-[390px] lg:w-[410px] h-[46vh] md:h-full glass-panel border-b md:border-b-0 md:border-r border-tac-border flex flex-col z-30 shrink-0 shadow-2xl transition-all duration-300">
+    <!-- Заголовок -->
+    <div class="px-4 py-3 border-b border-tac-border flex items-center justify-between bg-slate-950/60 shrink-0">
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-sky-500/20 border border-sky-400/40 flex items-center justify-center text-sky-400 shadow-inner">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M8.111 16.404a5.5 5.5 0 017.778 0M12 20h.01m-7.08-7.071c3.904-3.905 10.236-3.905 14.14 0M1.394 9.393c5.857-5.857 15.355-5.857 21.213 0" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-sm font-bold tracking-wide text-white leading-tight">ФПВ.Технологии 3.3 ГГц</h1>
+          <p class="text-[11px] text-slate-400">Патч 12.5 dBi • 60°×20° RHCP • 3D-физика</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-1.5">
+        <span id="los-pill" class="px-2 py-0.5 text-[10px] font-mono font-semibold rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/40">
+          LOS OK
+        </span>
+        <button id="toggle-sidebar-btn" class="md:hidden p-1.5 rounded-lg bg-slate-800 border border-slate-700 text-slate-300 text-xs" title="Свернуть/развернуть">
+          ↕
+        </button>
+      </div>
+    </div>
+
+    <!-- Режим клика по карте -->
+    <div id="sidebar-body" class="flex-1 flex flex-col overflow-hidden">
+      <div class="px-3 py-2 border-b border-tac-border bg-slate-900/40 shrink-0">
+        <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold mb-1.5">Режим клика по карте</div>
+        <div class="grid grid-cols-4 gap-1.5">
+          <button data-mode="repeater" class="mode-btn px-1.5 py-1.5 rounded-lg text-[11px] font-medium border border-sky-400 bg-sky-500/20 text-sky-300 transition">
+            📡 Ретр.
+          </button>
+          <button data-mode="drone" class="mode-btn px-1.5 py-1.5 rounded-lg text-[11px] font-medium border border-slate-700 bg-slate-800/70 text-slate-300 hover:bg-slate-700 transition">
+            🚁 Дрон
+          </button>
+          <button data-mode="waypoint" class="mode-btn px-1.5 py-1.5 rounded-lg text-[11px] font-medium border border-slate-700 bg-slate-800/70 text-slate-300 hover:bg-slate-700 transition">
+            📍 Маршрут
+          </button>
+          <button data-mode="jammer" class="mode-btn px-1.5 py-1.5 rounded-lg text-[11px] font-medium border border-slate-700 bg-slate-800/70 text-slate-300 hover:bg-slate-700 transition">
+            ⚡ Шторка
+          </button>
+        </div>
+      </div>
+
+      <!-- Прокручиваемые настройки -->
+      <div class="flex-1 overflow-y-auto p-3 space-y-3">
+
+        <!-- Блок 1: Антенна и ретранслятор -->
+        <section class="glass-card rounded-xl p-3 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <h2 class="text-xs font-semibold text-sky-400 uppercase tracking-wider flex items-center gap-1.5">
+              <span>📡</span> Антенна ретранслятора
+            </h2>
+            <span class="text-[10px] font-mono text-emerald-400 bg-emerald-500/10 px-1.5 py-0.5 rounded border border-emerald-500/30">
+              КПД >98% • КСВ ≤1.3
+            </span>
+          </div>
+
+          <div>
+            <label class="block text-[11px] text-slate-400 mb-1">Пресет антенны</label>
+            <select id="antenna-preset" class="w-full bg-slate-950/90 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white focus:border-sky-400 outline-none">
+              <option value="fpv_tech_patch" selected>ФПВ.Технологии Патч 3.1–3.7 ГГц (12.5 dBi, 60°×20° RHCP)</option>
+              <option value="helix_7">Хеликс 7 витков (11.5 dBi, 40°×40°)</option>
+              <option value="helix_10">Хеликс 10 витков (13.5 dBi, 30°×30°)</option>
+              <option value="omni">Омни / Клевер (3.0 dBi, 360°×60°)</option>
+            </select>
+          </div>
+
+          <!-- Частота -->
+          <div>
+            <div class="flex justify-between items-center text-[11px] mb-1">
+              <span class="text-slate-400">Частота видео</span>
+              <span class="font-mono text-sky-300 font-semibold"><span id="freq-val">3300</span> МГц</span>
+            </div>
+            <input id="freq-slider" type="range" min="3100" max="3700" step="10" value="3300" class="w-full mb-1.5" />
+            <div class="grid grid-cols-3 gap-1.5">
+              <button data-freq="3300" class="freq-btn py-1 rounded-md text-[10px] font-mono font-semibold bg-sky-500/25 border border-sky-400 text-sky-300 transition">3.3 ГГц</button>
+              <button data-freq="5800" class="freq-btn py-1 rounded-md text-[10px] font-mono font-semibold bg-slate-800 border border-slate-700 text-slate-300 hover:bg-slate-700 transition">5.8 ГГц</button>
+              <button data-freq="1200" class="freq-btn py-1 rounded-md text-[10px] font-mono font-semibold bg-slate-800 border border-slate-700 text-slate-300 hover:bg-slate-700 transition">1.2 ГГц</button>
+            </div>
+          </div>
+
+          <!-- Высота ретранслятора -->
+          <div>
+            <div class="flex justify-between text-[11px] mb-1">
+              <span class="text-slate-400">Высота ретранслятора</span>
+              <span class="font-mono text-white font-semibold"><span id="rep-alt-val">300</span> м</span>
+            </div>
+            <input id="rep-alt" type="range" min="50" max="1000" step="10" value="300" class="w-full" />
+          </div>
+
+          <!-- Азимут -->
+          <div>
+            <div class="flex justify-between text-[11px] mb-1">
+              <span class="text-slate-400">Азимут (куда смотрит луч)</span>
+              <span class="font-mono text-sky-400 font-semibold"><span id="rep-az-val">90</span>°</span>
+            </div>
+            <input id="rep-az" type="range" min="0" max="359" step="1" value="90" class="w-full" />
+          </div>
+
+          <!-- Механический наклон (критично для 20° вертикали!) -->
+          <div>
+            <div class="flex justify-between text-[11px] mb-1">
+              <span class="text-slate-400">Наклон антенны (Tilt)</span>
+              <span class="font-mono text-amber-400 font-semibold"><span id="rep-tilt-val">-2</span>°</span>
+            </div>
+            <input id="rep-tilt" type="range" min="-30" max="10" step="0.5" value="-2" class="w-full tilt-slider" />
+            <div class="flex justify-between text-[9px] text-slate-500 mt-0.5">
+              <span>-30° (вниз)</span>
+              <span>Сектор ±<span id="half-v-beam">10</span>°</span>
+              <span>+10° (вверх)</span>
+            </div>
+          </div>
+
+          <!-- Характеристики пресета (readout) -->
+          <div class="grid grid-cols-3 gap-1.5 pt-1 text-center">
+            <div class="bg-slate-950/70 rounded-lg py-1 px-1 border border-slate-800">
+              <div class="text-[9px] text-slate-400">Усиление</div>
+              <div id="spec-gain" class="text-xs font-mono font-semibold text-white">12.5 dBi</div>
+            </div>
+            <div class="bg-slate-950/70 rounded-lg py-1 px-1 border border-slate-800">
+              <div class="text-[9px] text-slate-400">Луч (Г×В)</div>
+              <div id="spec-beam" class="text-xs font-mono font-semibold text-sky-300">60°×20°</div>
+            </div>
+            <div class="bg-slate-950/70 rounded-lg py-1 px-1 border border-slate-800">
+              <div class="text-[9px] text-slate-400">F/B (тыл)</div>
+              <div id="spec-fb" class="text-xs font-mono font-semibold text-slate-200">~20 dB</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Блок 2: 3D-потери и физика радиолинии -->
+        <section class="glass-card rounded-xl p-3 space-y-2">
+          <h2 class="text-xs font-semibold text-amber-400 uppercase tracking-wider flex items-center gap-1.5">
+            <span>📐</span> 3D-физика и потери
+          </h2>
+          <div class="grid grid-cols-2 gap-1.5 text-[11px]">
+            <div class="bg-slate-950/70 rounded-lg p-2 border border-slate-800">
+              <div class="text-[9px] text-slate-400 uppercase">Откл. по гориз. / потери</div>
+              <div class="font-mono font-semibold text-white mt-0.5"><span id="tel-az-off">0.0</span>° <span class="text-slate-400">/</span> <span id="tel-h-loss" class="text-sky-300">-0.0 dB</span></div>
+            </div>
+            <div class="bg-slate-950/70 rounded-lg p-2 border border-slate-800">
+              <div class="text-[9px] text-slate-400 uppercase">Угол места / откл. от Tilt</div>
+              <div class="font-mono font-semibold text-white mt-0.5"><span id="tel-elev">0.0</span>° <span class="text-slate-400">/</span> <span id="tel-v-off" class="text-amber-300">0.0°</span></div>
+            </div>
+            <div class="bg-slate-950/70 rounded-lg p-2 border border-slate-800">
+              <div class="text-[9px] text-slate-400 uppercase">Потери верт. луча</div>
+              <div id="tel-v-loss" class="font-mono font-semibold text-amber-400 mt-0.5">-0.0 dB</div>
+            </div>
+            <div class="bg-slate-950/70 rounded-lg p-2 border border-slate-800">
+              <div class="text-[9px] text-slate-400 uppercase">Затухание FSPL</div>
+              <div id="tel-fspl" class="font-mono font-semibold text-slate-200 mt-0.5">0.0 dB</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Блок 3: Дрон и симуляция полёта -->
+        <section class="glass-card rounded-xl p-3 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <h2 class="text-xs font-semibold text-emerald-400 uppercase tracking-wider flex items-center gap-1.5">
+              <span>🚁</span> Дрон и полёт
+            </h2>
+            <button id="clear-path-btn" class="text-[10px] text-slate-400 hover:text-white underline">
+              Очистить маршрут
+            </button>
+          </div>
+
+          <div>
+            <div class="flex justify-between text-[11px] mb-1">
+              <span class="text-slate-400">Высота дрона</span>
+              <span class="font-mono text-white font-semibold"><span id="drone-alt-val">100</span> м</span>
+            </div>
+            <input id="drone-alt" type="range" min="10" max="600" step="5" value="100" class="w-full" />
+          </div>
+
+          <div class="grid grid-cols-3 gap-2">
+            <div>
+              <label class="block text-[10px] text-slate-400 mb-0.5">VTX (Вт)</label>
+              <input id="drone-pwr" type="number" step="0.5" min="0.1" max="20" value="4.5" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs font-mono text-white focus:border-emerald-400 outline-none" />
+            </div>
+            <div>
+              <label class="block text-[10px] text-slate-400 mb-0.5">Ант. (dBi)</label>
+              <input id="drone-gain" type="number" step="0.5" min="0" max="15" value="2.5" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs font-mono text-white focus:border-emerald-400 outline-none" />
+            </div>
+            <div>
+              <label class="block text-[10px] text-slate-400 mb-0.5">Скор. (м/с)</label>
+              <input id="drone-speed" type="number" step="5" min="5" max="100" value="25" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs font-mono text-white focus:border-emerald-400 outline-none" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-3 gap-1.5 pt-1">
+            <button id="sim-start" class="py-1.5 px-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold transition flex items-center justify-center gap-1">
+              ▶ Старт
+            </button>
+            <button id="sim-pause" class="py-1.5 px-2 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-200 text-xs font-semibold transition flex items-center justify-center gap-1">
+              ⏸ Пауза
+            </button>
+            <button id="sim-reset" class="py-1.5 px-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 text-xs font-semibold transition flex items-center justify-center gap-1">
+              ↺ Сброс
+            </button>
+          </div>
+        </section>
+
+        <!-- Блок 4: Шторка (РЭБ / помеха) -->
+        <section class="glass-card rounded-xl p-3 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <h2 class="text-xs font-semibold text-purple-400 uppercase tracking-wider flex items-center gap-1.5">
+              <span>⚡</span> Источник помех («Шторка»)
+            </h2>
+            <label class="inline-flex items-center cursor-pointer">
+              <input id="jam-toggle" type="checkbox" class="sr-only peer" />
+              <div class="w-9 h-5 bg-slate-700 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all relative peer-checked:bg-purple-600"></div>
+            </label>
+          </div>
+
+          <div id="jam-controls" class="space-y-2 opacity-45 pointer-events-none transition-opacity">
+            <div>
+              <div class="flex justify-between text-[11px] mb-1">
+                <span class="text-slate-400">Высота «Шторки»</span>
+                <span class="font-mono text-white font-semibold"><span id="jam-alt-val">40</span> м</span>
+              </div>
+              <input id="jam-alt" type="range" min="5" max="400" step="5" value="40" class="w-full jam-slider" />
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="block text-[10px] text-slate-400 mb-0.5">Мощность (Вт)</label>
+                <input id="jam-pwr" type="number" step="10" min="1" max="1000" value="100" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs font-mono text-white focus:border-purple-400 outline-none" />
+              </div>
+              <div>
+                <label class="block text-[10px] text-slate-400 mb-0.5">Антенна (dBi)</label>
+                <input id="jam-gain" type="number" step="1" min="0" max="20" value="8" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs font-mono text-white focus:border-purple-400 outline-none" />
+              </div>
+            </div>
+            <div class="bg-slate-950/70 rounded-lg px-2.5 py-1.5 border border-purple-500/20 flex justify-between text-[11px] font-mono">
+              <span class="text-slate-400">Ур. помехи на входе:</span>
+              <span id="jam-rx-val" class="text-purple-300 font-semibold">— дБм</span>
+            </div>
+          </div>
+        </section>
+
+      </div>
+    </div>
+  </aside>
+
+  <!-- КАРТА + БАННЕРЫ + ГРАФИК + HUD -->
+  <main class="relative flex-1 h-[54vh] md:h-full">
+    <div id="map"></div>
+
+    <!-- Плавающие предупреждения -->
+    <div class="absolute top-3 left-1/2 -translate-x-1/2 z-[500] flex flex-col gap-1.5 items-center pointer-events-none w-[92%] max-w-lg">
+      <div id="warn-vbeam" class="hidden px-3.5 py-1.5 rounded-xl bg-amber-950/92 border border-amber-500/70 text-amber-200 text-xs font-semibold shadow-xl backdrop-blur-md text-center">
+        ⚠️ Дрон вышел за пределы узкого вертикального луча (20°)! Скорректируйте наклон (Tilt).
+      </div>
+      <div id="warn-jammer" class="hidden px-3.5 py-1.5 rounded-xl bg-purple-950/92 border border-purple-500/70 text-purple-200 text-xs font-semibold shadow-xl backdrop-blur-md text-center">
+        ⚡ «Шторка» перебивает дрон!
+      </div>
+      <div id="warn-horizon" class="hidden px-3.5 py-1.5 rounded-xl bg-red-950/92 border border-red-500/70 text-red-200 text-xs font-semibold shadow-xl backdrop-blur-md text-center">
+        📡 Дрон за радиогоризонтом (потеря прямой видимости)!
+      </div>
+    </div>
+
+    <!-- Нижняя панель: График + Телеметрия -->
+    <div class="absolute bottom-2.5 left-2.5 right-2.5 z-[500] pointer-events-none flex flex-col gap-2 max-w-4xl mx-auto">
+      <!-- График Сигнал vs Дистанция -->
+      <div class="pointer-events-auto glass-panel border border-tac-border rounded-2xl p-2 shadow-2xl">
+        <div class="flex items-center justify-between px-1 mb-1">
+          <span class="text-[10px] font-semibold uppercase tracking-wider text-slate-300">График сигнала (дБм) vs Дистанция (0–25 км)</span>
+          <div class="flex items-center gap-3 text-[10px] font-mono">
+            <span class="text-sky-400">● Дрон</span>
+            <span class="text-purple-400">● Шторка</span>
+            <span class="text-red-400">-- Порог (-92 дБм)</span>
+          </div>
+        </div>
+        <canvas id="signal-chart" class="w-full h-[84px] md:h-[96px] block rounded-lg bg-slate-950/80"></canvas>
+      </div>
+
+      <!-- HUD карточки -->
+      <div class="pointer-events-auto glass-panel border border-tac-border rounded-2xl p-2 shadow-2xl grid grid-cols-3 sm:grid-cols-6 gap-1.5 text-center">
+        <div class="bg-slate-950/75 rounded-xl py-1 px-1.5 border border-slate-800">
+          <div class="text-[9px] uppercase tracking-wider text-slate-400">Дистанция</div>
+          <div id="hud-dist" class="text-xs md:text-sm font-mono font-bold text-white">— км</div>
+        </div>
+        <div class="bg-slate-950/75 rounded-xl py-1 px-1.5 border border-slate-800">
+          <div class="text-[9px] uppercase tracking-wider text-slate-400">Горизонт</div>
+          <div id="hud-hor" class="text-xs md:text-sm font-mono font-bold text-slate-200">— км</div>
+        </div>
+        <div class="bg-slate-950/75 rounded-xl py-1 px-1.5 border border-slate-800">
+          <div class="text-[9px] uppercase tracking-wider text-slate-400">Rx Сигнал</div>
+          <div id="hud-rssi" class="text-xs md:text-sm font-mono font-bold text-sky-400">— дБм</div>
+        </div>
+        <div class="bg-slate-950/75 rounded-xl py-1 px-1.5 border border-slate-800">
+          <div class="text-[9px] uppercase tracking-wider text-slate-400">Запас (Margin)</div>
+          <div id="hud-margin" class="text-xs md:text-sm font-mono font-bold text-white">— дБ</div>
+        </div>
+        <div class="bg-slate-950/75 rounded-xl py-1 px-1.5 border border-slate-800">
+          <div class="text-[9px] uppercase tracking-wider text-slate-400">C/I (к шторке)</div>
+          <div id="hud-ci" class="text-xs md:text-sm font-mono font-bold text-slate-300">—</div>
+        </div>
+        <div id="hud-status-box" class="bg-emerald-950/60 rounded-xl py-1 px-1.5 border border-emerald-500/40">
+          <div class="text-[9px] uppercase tracking-wider text-slate-300">Статус</div>
+          <div id="hud-status" class="text-xs md:text-sm font-bold text-emerald-400">—</div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    // =========================================================================
+    // 1. ПРЕСЕТЫ АНТЕНН (по умолчанию — ФПВ.Технологии Патч 3.1–3.7 ГГц)
+    // =========================================================================
+    const ANTENNA_PRESETS = {
+      fpv_tech_patch: {
+        name: 'ФПВ.Технологии Патч 3.1–3.7 ГГц',
+        gain: 12.5,
+        hpbwH: 60,
+        hpbwV: 20,
+        fb: 20
+      },
+      helix_7: {
+        name: 'Хеликс 7 витков',
+        gain: 11.5,
+        hpbwH: 40,
+        hpbwV: 40,
+        fb: 22
+      },
+      helix_10: {
+        name: 'Хеликс 10 витков',
+        gain: 13.5,
+        hpbwH: 30,
+        hpbwV: 30,
+        fb: 24
+      },
+      omni: {
+        name: 'Омни / Клевер',
+        gain: 3.0,
+        hpbwH: 360,
+        hpbwV: 60,
+        fb: 0
+      }
+    };
+
+    const INITIAL_CENTER = [50.4501, 30.5234]; // Киев по умолчанию
+
+    const state = {
+      mode: 'repeater',
+      presetKey: 'fpv_tech_patch',
+      freqMhz: 3300,
+      repeaterPos: L.latLng(50.4501, 30.5234),
+      dronePos: L.latLng(50.4501, 30.69),
+      droneStartPos: L.latLng(50.4501, 30.69),
+      jammerPos: L.latLng(50.455, 30.80),
+      jammerEnabled: false,
+      waypoints: [],
+      simRunning: false,
+      simSpeedMult: 15,
+      lastFrameTime: null,
+      rxNoiseFloorDbm: -92
+    };
+
+    // =========================================================================
+    // 2. КАРТА LEAFLET И СЛОИ
+    // =========================================================================
+    const darkLayer = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+      attribution: '&copy; OpenStreetMap &copy; CARTO',
+      maxZoom: 19
+    });
+    const osmLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; OpenStreetMap',
+      maxZoom: 19
+    });
+    const satLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+      attribution: 'Tiles &copy; Esri',
+      maxZoom: 18
+    });
+
+    const map = L.map('map', {
+      center: [50.4501, 30.66],
+      zoom: 11,
+      layers: [darkLayer]
+    });
+
+    L.control.layers({
+      'Тёмная (Тактическая)': darkLayer,
+      'Карта (OSM)': osmLayer,
+      'Спутник (Esri)': satLayer
+    }, null, { position: 'topright' }).addTo(map);
+
+    function createBadgeIcon(emoji, bgColor) {
+      return L.divIcon({
+        className: 'custom-marker-icon',
+        html: `<div class="marker-badge" style="background:${bgColor}">${emoji}</div>`,
+        iconSize: [36, 36],
+        iconAnchor: [18, 18]
+      });
+    }
+
+    const repeaterMarker = L.marker(state.repeaterPos, {
+      draggable: true,
+      icon: createBadgeIcon('📡', '#0284c7')
+    }).addTo(map).bindTooltip('Ретранслятор', { direction: 'top', offset: [0, -18] });
+
+    const droneMarker = L.marker(state.dronePos, {
+      draggable: true,
+      icon: createBadgeIcon('🚁', '#059669')
+    }).addTo(map).bindTooltip('Дрон', { direction: 'top', offset: [0, -18] });
+
+    const jammerMarker = L.marker(state.jammerPos, {
+      draggable: true,
+      icon: createBadgeIcon('⚡', '#7e22ce')
+    }).bindTooltip('Шторка (РЭБ)', { direction: 'top', offset: [0, -18] });
+
+    const horizonCircle = L.circle(state.repeaterPos, {
+      radius: 25000,
+      color: '#38bdf8',
+      weight: 1.5,
+      dashArray: '6, 6',
+      fillColor: '#38bdf8',
+      fillOpacity: 0.03
+    }).addTo(map);
+
+    const beamPolygon = L.polygon([], {
+      color: '#38bdf8',
+      weight: 1.5,
+      fillColor: '#38bdf8',
+      fillOpacity: 0.16
+    }).addTo(map);
+
+    const linkLine = L.polyline([state.repeaterPos, state.dronePos], {
+      color: '#22c55e',
+      weight: 3,
+      opacity: 0.9
+    }).addTo(map);
+
+    const jamLine = L.polyline([], {
+      color: '#a855f7',
+      weight: 2,
+      dashArray: '5, 5',
+      opacity: 0.8
+    }).addTo(map);
+
+    const pathLine = L.polyline([], {
+      color: '#34d399',
+      weight: 2,
+      dashArray: '4, 6',
+      opacity: 0.85
+    }).addTo(map);
+
+    let waypointMarkers = [];
+
+    // =========================================================================
+    // 3. ГЕОДЕЗИЯ И 3D РАДИОФИЗИКА
+    // =========================================================================
+    const DEG2RAD = Math.PI / 180;
+    const RAD2DEG = 180 / Math.PI;
+    const EARTH_R_M = 6371000;
+
+    function getBearing(from, to) {
+      const lat1 = from.lat * DEG2RAD;
+      const lat2 = to.lat * DEG2RAD;
+      const dLon = (to.lng - from.lng) * DEG2RAD;
+      const y = Math.sin(dLon) * Math.cos(lat2);
+      const x = Math.cos(lat1) * Math.sin(lat2) - Math.sin(lat1) * Math.cos(lat2) * Math.cos(dLon);
+      return ((Math.atan2(y, x) * RAD2DEG) + 360) % 360;
+    }
+
+    function destinationPoint(from, bearingDeg, distMeters) {
+      const d = distMeters / EARTH_R_M;
+      const brng = bearingDeg * DEG2RAD;
+      const lat1 = from.lat * DEG2RAD;
+      const lon1 = from.lng * DEG2RAD;
+      const lat2 = Math.asin(
+        Math.sin(lat1) * Math.cos(d) + Math.cos(lat1) * Math.sin(d) * Math.cos(brng)
+      );
+      const lon2 = lon1 + Math.atan2(
+        Math.sin(brng) * Math.sin(d) * Math.cos(lat1),
+        Math.cos(d) - Math.sin(lat1) * Math.sin(lat2)
+      );
+      return L.latLng(lat2 * RAD2DEG, lon2 * RAD2DEG);
+    }
+
+    function angleDiffDeg(a, b) {
+      const diff = Math.abs(a - b) % 360;
+      return diff > 180 ? 360 - diff : diff;
+    }
+
+    // 4/3 Earth radius radio horizon (км)
+    function radioHorizonKm(h1, h2) {
+      return 4.12 * (Math.sqrt(Math.max(1, h1)) + Math.sqrt(Math.max(1, h2)));
+    }
+
+    function fsplDb(distKm, freqMhz) {
+      return 32.44 + 20 * Math.log10(Math.max(0.01, distKm)) + 20 * Math.log10(freqMhz);
+    }
+
+    function wattsToDbm(watts) {
+      return 10 * Math.log10(Math.max(0.001, watts) * 1000);
+    }
+
+    // Гауссово затухание в диаграмме направленности (-3 дБ на границе HPBW/2)
+    function patternLossDb(offsetDeg, hpbwDeg, maxLossDb) {
+      if (hpbwDeg >= 355) return 0;
+      const half = Math.max(2, hpbwDeg / 2);
+      const loss = 3 * Math.pow(Math.abs(offsetDeg) / half, 2);
+      return Math.min(maxLossDb, loss);
+    }
+
+    function buildSectorCoords(center, azimuthDeg, beamwidthDeg, radiusM) {
+      if (beamwidthDeg >= 355) return [];
+      const coords = [center];
+      const start = azimuthDeg - beamwidthDeg / 2;
+      const steps = 36;
+      for (let i = 0; i <= steps; i++) {
+        coords.push(destinationPoint(center, start + (beamwidthDeg * i) / steps, radiusM));
+      }
+      coords.push(center);
+      return coords;
+    }
+
+    // =========================================================================
+    // 4. ЭЛЕМЕНТЫ UI
+    // =========================================================================
+    const el = {
+      preset: document.getElementById('antenna-preset'),
+      freqSlider: document.getElementById('freq-slider'),
+      freqVal: document.getElementById('freq-val'),
+      repAlt: document.getElementById('rep-alt'),
+      repAltVal: document.getElementById('rep-alt-val'),
+      repAz: document.getElementById('rep-az'),
+      repAzVal: document.getElementById('rep-az-val'),
+      repTilt: document.getElementById('rep-tilt'),
+      repTiltVal: document.getElementById('rep-tilt-val'),
+      halfVBeam: document.getElementById('half-v-beam'),
+      specGain: document.getElementById('spec-gain'),
+      specBeam: document.getElementById('spec-beam'),
+      specFb: document.getElementById('spec-fb'),
+      telAzOff: document.getElementById('tel-az-off'),
+      telHLoss: document.getElementById('tel-h-loss'),
+      telElev: document.getElementById('tel-elev'),
+      telVOff: document.getElementById('tel-v-off'),
+      telVLoss: document.getElementById('tel-v-loss'),
+      telFspl: document.getElementById('tel-fspl'),
+      droneAlt: document.getElementById('drone-alt'),
+      droneAltVal: document.getElementById('drone-alt-val'),
+      dronePwr: document.getElementById('drone-pwr'),
+      droneGain: document.getElementById('drone-gain'),
+      droneSpeed: document.getElementById('drone-speed'),
+      jamToggle: document.getElementById('jam-toggle'),
+      jamControls: document.getElementById('jam-controls'),
+      jamAlt: document.getElementById('jam-alt'),
+      jamAltVal: document.getElementById('jam-alt-val'),
+      jamPwr: document.getElementById('jam-pwr'),
+      jamGain: document.getElementById('jam-gain'),
+      jamRxVal: document.getElementById('jam-rx-val'),
+      hudDist: document.getElementById('hud-dist'),
+      hudHor: document.getElementById('hud-hor'),
+      hudRssi: document.getElementById('hud-rssi'),
+      hudMargin: document.getElementById('hud-margin'),
+      hudCi: document.getElementById('hud-ci'),
+      hudStatus: document.getElementById('hud-status'),
+      hudStatusBox: document.getElementById('hud-status-box'),
+      losPill: document.getElementById('los-pill'),
+      warnVbeam: document.getElementById('warn-vbeam'),
+      warnJammer: document.getElementById('warn-jammer'),
+      warnHorizon: document.getElementById('warn-horizon'),
+      chart: document.getElementById('signal-chart')
+    };
+
+    function getParams() {
+      const ant = ANTENNA_PRESETS[state.presetKey];
+      return {
+        ant,
+        freqMhz: state.freqMhz,
+        repAlt: parseFloat(el.repAlt.value) || 300,
+        repAz: parseFloat(el.repAz.value) || 0,
+        repTilt: parseFloat(el.repTilt.value) || 0,
+        droneAlt: parseFloat(el.droneAlt.value) || 100,
+        dronePwrW: parseFloat(el.dronePwr.value) || 4.5,
+        droneGain: parseFloat(el.droneGain.value) || 2.5,
+        droneSpeed: parseFloat(el.droneSpeed.value) || 25,
+        jamAlt: parseFloat(el.jamAlt.value) || 40,
+        jamPwrW: parseFloat(el.jamPwr.value) || 100,
+        jamGain: parseFloat(el.jamGain.value) || 8
+      };
+    }
+
+    // Расчёт уровня сигнала для произвольной дистанции по текущему азимуту дрона
+    function computeDroneRxAtDist(distKm, azOffsetDeg, p) {
+      const distM = Math.max(10, distKm * 1000);
+      const horKm = radioHorizonKm(p.repAlt, p.droneAlt);
+      const elevDeg = Math.atan2(p.droneAlt - p.repAlt, distM) * RAD2DEG;
+      const vOffsetDeg = elevDeg - p.repTilt;
+      const hLoss = patternLossDb(azOffsetDeg, p.ant.hpbwH, p.ant.fb);
+      const vLoss = patternLossDb(vOffsetDeg, p.ant.hpbwV, p.ant.fb);
+      const totalAntLoss = Math.min(p.ant.fb || 25, hLoss + vLoss);
+      const fspl = fsplDb(distKm, p.freqMhz);
+      const horPen = distKm > horKm ? (distKm - horKm) * 4 + 8 : 0;
+      return wattsToDbm(p.dronePwrW) + p.droneGain + p.ant.gain - totalAntLoss - fspl - horPen;
+    }
+
+    // =========================================================================
+    // 5. ГРАФИК НА CANVAS (Signal dBm vs Distance 0..25 км)
+    // =========================================================================
+    function drawChart(p, azOffsetDrone, droneDistKm, droneRssiDbm, jamRssiDbm) {
+      const canvas = el.chart;
+      const dpr = window.devicePixelRatio || 1;
+      const rect = canvas.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) return;
+      canvas.width = rect.width * dpr;
+      canvas.height = rect.height * dpr;
+      const ctx = canvas.getContext('2d');
+      ctx.scale(dpr, dpr);
+
+      const W = rect.width;
+      const H = rect.height;
+      const padL = 36, padR = 10, padT = 8, padB = 18;
+      const plotW = W - padL - padR;
+      const plotH = H - padT - padB;
+
+      const maxDist = 25;
+      const minDbm = -110;
+      const maxDbm = -40;
+
+      const xOf = (d) => padL + (Math.min(maxDist, Math.max(0, d)) / maxDist) * plotW;
+      const yOf = (dbm) => padT + ((maxDbm - Math.min(maxDbm, Math.max(minDbm, dbm))) / (maxDbm - minDbm)) * plotH;
+
+      ctx.clearRect(0, 0, W, H);
+
+      // Сетка
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
+      ctx.lineWidth = 1;
+      ctx.font = '9px JetBrains Mono, monospace';
+      ctx.fillStyle = 'rgba(148, 163, 184, 0.75)';
+
+      for (let d = 0; d <= 25; d += 5) {
+        const x = xOf(d);
+        ctx.beginPath(); ctx.moveTo(x, padT); ctx.lineTo(x, padT + plotH); ctx.stroke();
+        ctx.fillText(d + 'к', x - 6, H - 4);
+      }
+      for (let db = -100; db <= -40; db += 20) {
+        const y = yOf(db);
+        ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(padL + plotW, y); ctx.stroke();
+        ctx.fillText(db, 4, y + 3);
+      }
+
+      // Линия порога шума (-92 дБм)
+      const yNoise = yOf(state.rxNoiseFloorDbm);
+      ctx.strokeStyle = 'rgba(239, 68, 68, 0.8)';
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath(); ctx.moveTo(padL, yNoise); ctx.lineTo(padL + plotW, yNoise); ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Линия помехи («Шторка»)
+      if (state.jammerEnabled) {
+        const yJam = yOf(jamRssiDbm);
+        ctx.strokeStyle = 'rgba(168, 85, 247, 0.9)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([5, 3]);
+        ctx.beginPath(); ctx.moveTo(padL, yJam); ctx.lineTo(padL + plotW, yJam); ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      // Кривая сигнала дрона
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      for (let i = 0; i <= 100; i++) {
+        const d = 0.25 + (24.75 * i) / 100;
+        const rssi = computeDroneRxAtDist(d, azOffsetDrone, p);
+        const x = xOf(d);
+        const y = yOf(rssi);
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+
+      // Точка текущего положения дрона
+      const px = xOf(droneDistKm);
+      const py = yOf(droneRssiDbm);
+      ctx.fillStyle = '#22c55e';
+      ctx.beginPath(); ctx.arc(px, py, 4.5, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
+
+    // =========================================================================
+    // 6. ОСНОВНОЕ ОБНОВЛЕНИЕ СИМУЛЯЦИИ
+    // =========================================================================
+    function updateSimulation() {
+      const p = getParams();
+
+      el.freqVal.textContent = p.freqMhz;
+      el.repAltVal.textContent = p.repAlt;
+      el.repAzVal.textContent = p.repAz;
+      el.repTiltVal.textContent = p.repTilt.toFixed(1).replace(/\.0$/, '');
+      el.halfVBeam.textContent = (p.ant.hpbwV / 2).toFixed(0);
+      el.droneAltVal.textContent = p.droneAlt;
+      el.jamAltVal.textContent = p.jamAlt;
+
+      el.specGain.textContent = `${p.ant.gain} dBi`;
+      el.specBeam.textContent = `${p.ant.hpbwH}°×${p.ant.hpbwV}°`;
+      el.specFb.textContent = p.ant.fb > 0 ? `~${p.ant.fb} dB` : '—';
+
+      // Радиогоризонт
+      const horKm = radioHorizonKm(p.repAlt, p.droneAlt);
+      horizonCircle.setLatLng(state.repeaterPos);
+      horizonCircle.setRadius(horKm * 1000);
+
+      // Сектор луча на карте
+      const beamRadius = Math.min(horKm, 40) * 1000;
+      beamPolygon.setLatLngs(buildSectorCoords(state.repeaterPos, p.repAz, p.ant.hpbwH, beamRadius));
+
+      // Расчёт для дрона
+      const distM = state.repeaterPos.distanceTo(state.dronePos);
+      const distKm = distM / 1000;
+      const azToDrone = getBearing(state.repeaterPos, state.dronePos);
+      const offAzDrone = angleDiffDeg(p.repAz, azToDrone);
+      const elevDeg = Math.atan2(p.droneAlt - p.repAlt, Math.max(1, distM)) * RAD2DEG;
+      const offVertDeg = elevDeg - p.repTilt;
+
+      const hLoss = patternLossDb(offAzDrone, p.ant.hpbwH, p.ant.fb);
+      const vLoss = patternLossDb(offVertDeg, p.ant.hpbwV, p.ant.fb);
+      const totalAntLoss = Math.min(p.ant.fb || 25, hLoss + vLoss);
+      const fspl = fsplDb(distKm, p.freqMhz);
+      const beyondHor = distKm > horKm;
+      const horPen = beyondHor ? (distKm - horKm) * 4 + 8 : 0;
+
+      const rssiDbm = wattsToDbm(p.dronePwrW) + p.droneGain + p.ant.gain - totalAntLoss - fspl - horPen;
+      const marginDb = rssiDbm - state.rxNoiseFloorDbm;
+
+      // Помеха («Шторка») через ту же антенну
+      let jamRssiDbm = -200;
+      let ciDb = null;
+      let jamOver = false;
+
+      if (state.jammerEnabled) {
+        if (!map.hasLayer(jammerMarker)) jammerMarker.addTo(map);
+        const jamDistM = state.repeaterPos.distanceTo(state.jammerPos);
+        const jamDistKm = jamDistM / 1000;
+        const jamHorKm = radioHorizonKm(p.repAlt, p.jamAlt);
+        const azToJam = getBearing(state.repeaterPos, state.jammerPos);
+        const offAzJam = angleDiffDeg(p.repAz, azToJam);
+        const elevJam = Math.atan2(p.jamAlt - p.repAlt, Math.max(1, jamDistM)) * RAD2DEG;
+        const offVJam = elevJam - p.repTilt;
+        const jHLoss = patternLossDb(offAzJam, p.ant.hpbwH, p.ant.fb);
+        const jVLoss = patternLossDb(offVJam, p.ant.hpbwV, p.ant.fb);
+        const jTotLoss = Math.min(p.ant.fb || 25, jHLoss + jVLoss);
+        const jFspl = fsplDb(jamDistKm, p.freqMhz);
+        const jHorPen = jamDistKm > jamHorKm ? (jamDistKm - jamHorKm) * 4 + 8 : 0;
+
+        jamRssiDbm = wattsToDbm(p.jamPwrW) + p.jamGain + p.ant.gain - jTotLoss - jFspl - jHorPen;
+        ciDb = rssiDbm - jamRssiDbm;
+        jamOver = ciDb < 3;
+
+        el.jamRxVal.textContent = `${jamRssiDbm.toFixed(1)} дБм`;
+        jamLine.setLatLngs([state.repeaterPos, state.jammerPos]);
+        if (!map.hasLayer(jamLine)) jamLine.addTo(map);
+      } else {
+        if (map.hasLayer(jammerMarker)) map.removeLayer(jammerMarker);
+        if (map.hasLayer(jamLine)) map.removeLayer(jamLine);
+        el.jamRxVal.textContent = '— дБм';
+      }
+
+      // Проверка выхода из узкого вертикального луча (HPBW_V / 2)
+      const outsideVBeam = p.ant.hpbwV < 180 && Math.abs(offVertDeg) > p.ant.hpbwV / 2;
+
+      // Статус связи
+      let statusText = 'Отлично';
+      let lineColor = '#22c55e';
+      let boxClass = 'bg-emerald-950/60 border-emerald-500/40';
+      let textClass = 'text-emerald-400';
+
+      if (beyondHor) {
+        statusText = 'За горизонтом';
+        lineColor = '#ef4444';
+        boxClass = 'bg-red-950/70 border-red-500/50';
+        textClass = 'text-red-400';
+      } else if (marginDb < 0 || (ciDb !== null && ciDb < -2)) {
+        statusText = 'Потеря';
+        lineColor = '#ef4444';
+        boxClass = 'bg-red-950/70 border-red-500/50';
+        textClass = 'text-red-400';
+      } else if (marginDb < 7 || (ciDb !== null && ciDb < 6)) {
+        statusText = 'На грани';
+        lineColor = '#eab308';
+        boxClass = 'bg-amber-950/60 border-amber-500/40';
+        textClass = 'text-amber-400';
+      } else if (marginDb < 14 || (ciDb !== null && ciDb < 12)) {
+        statusText = 'Рабочий';
+        lineColor = '#38bdf8';
+        boxClass = 'bg-sky-950/60 border-sky-500/40';
+        textClass = 'text-sky-400';
+      }
+
+      linkLine.setLatLngs([state.repeaterPos, state.dronePos]);
+      linkLine.setStyle({ color: lineColor });
+
+      // Телеметрия 3D
+      el.telAzOff.textContent = offAzDrone.toFixed(1);
+      el.telHLoss.textContent = `-${hLoss.toFixed(1)} dB`;
+      el.telElev.textContent = elevDeg.toFixed(1);
+      el.telVOff.textContent = `${offVertDeg >= 0 ? '+' : ''}${offVertDeg.toFixed(1)}°`;
+      el.telVOff.className = outsideVBeam ? 'text-red-400 font-bold' : 'text-amber-300';
+      el.telVLoss.textContent = `-${vLoss.toFixed(1)} dB`;
+      el.telFspl.textContent = `${fspl.toFixed(1)} dB`;
+
+      // HUD
+      el.hudDist.textContent = `${distKm.toFixed(2)} км`;
+      el.hudHor.textContent = `${horKm.toFixed(1)} км`;
+      el.hudRssi.textContent = `${rssiDbm.toFixed(1)} дБм`;
+      el.hudMargin.textContent = `${marginDb >= 0 ? '+' : ''}${marginDb.toFixed(1)} дБ`;
+      el.hudCi.textContent = ciDb !== null ? `${ciDb >= 0 ? '+' : ''}${ciDb.toFixed(1)} дБ` : '—';
+      el.hudCi.className = `text-xs md:text-sm font-mono font-bold ${
+        ciDb === null ? 'text-slate-400' : ciDb < 3 ? 'text-purple-400' : ciDb < 10 ? 'text-amber-400' : 'text-emerald-400'
+      }`;
+      el.hudStatus.textContent = statusText;
+      el.hudStatus.className = `text-xs md:text-sm font-bold ${textClass}`;
+      el.hudStatusBox.className = `rounded-xl py-1 px-1.5 border ${boxClass}`;
+
+      // Бейдж LOS
+      if (beyondHor) {
+        el.losPill.textContent = 'ЗА ГОРИЗОНТОМ';
+        el.losPill.className = 'px-2 py-0.5 text-[10px] font-mono font-semibold rounded-full bg-red-500/20 text-red-400 border border-red-500/40';
+      } else {
+        el.losPill.textContent = 'LOS OK';
+        el.losPill.className = 'px-2 py-0.5 text-[10px] font-mono font-semibold rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/40';
+      }
+
+      // Предупреждения
+      el.warnVbeam.classList.toggle('hidden', !outsideVBeam);
+      el.warnJammer.classList.toggle('hidden', !(state.jammerEnabled && jamOver));
+      if (state.jammerEnabled && jamOver) {
+        el.warnJammer.textContent = `⚡ «Шторка» перебивает дрон! (C/I: ${ciDb.toFixed(1)} дБ)`;
+      }
+      el.warnHorizon.classList.toggle('hidden', !beyondHor);
+
+      // График
+      drawChart(p, offAzDrone, distKm, rssiDbm, jamRssiDbm);
+    }
+
+    // =========================================================================
+    // 7. ОБРАБОТЧИКИ СОБЫТИЙ
+    // =========================================================================
+    document.querySelectorAll('.mode-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.mode = btn.dataset.mode;
+        document.querySelectorAll('.mode-btn').forEach(b => {
+          b.className = 'mode-btn px-1.5 py-1.5 rounded-lg text-[11px] font-medium border border-slate-700 bg-slate-800/70 text-slate-300 hover:bg-slate-700 transition';
+        });
+        btn.className = 'mode-btn px-1.5 py-1.5 rounded-lg text-[11px] font-medium border border-sky-400 bg-sky-500/20 text-sky-300 transition';
+      });
+    });
+
+    document.querySelectorAll('.freq-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const f = parseInt(btn.dataset.freq, 10);
+        state.freqMhz = f;
+        if (f >= 3100 && f <= 3700) el.freqSlider.value = f;
+        document.querySelectorAll('.freq-btn').forEach(b => {
+          b.className = 'freq-btn py-1 rounded-md text-[10px] font-mono font-semibold bg-slate-800 border border-slate-700 text-slate-300 hover:bg-slate-700 transition';
+        });
+        btn.className = 'freq-btn py-1 rounded-md text-[10px] font-mono font-semibold bg-sky-500/25 border border-sky-400 text-sky-300 transition';
+        updateSimulation();
+      });
+    });
+
+    el.freqSlider.addEventListener('input', () => {
+      state.freqMhz = parseInt(el.freqSlider.value, 10);
+      updateSimulation();
+    });
+
+    el.preset.addEventListener('change', () => {
+      state.presetKey = el.preset.value;
+      updateSimulation();
+    });
+
+    el.jamToggle.addEventListener('change', () => {
+      state.jammerEnabled = el.jamToggle.checked;
+      el.jamControls.classList.toggle('opacity-45', !state.jammerEnabled);
+      el.jamControls.classList.toggle('pointer-events-none', !state.jammerEnabled);
+      updateSimulation();
+    });
+
+    [el.repAlt, el.repAz, el.repTilt, el.droneAlt, el.dronePwr, el.droneGain, el.droneSpeed, el.jamAlt, el.jamPwr, el.jamGain]
+      .forEach(inp => inp.addEventListener('input', updateSimulation));
+
+    map.on('click', (e) => {
+      if (state.mode === 'repeater') {
+        state.repeaterPos = e.latlng;
+        repeaterMarker.setLatLng(e.latlng);
+      } else if (state.mode === 'drone') {
+        state.dronePos = e.latlng;
+        state.droneStartPos = e.latlng;
+        droneMarker.setLatLng(e.latlng);
+      } else if (state.mode === 'waypoint') {
+        state.waypoints.push(e.latlng);
+        const m = L.circleMarker(e.latlng, { radius: 5, color: '#34d399', fillColor: '#10b981', fillOpacity: 0.9 }).addTo(map);
+        waypointMarkers.push(m);
+        pathLine.setLatLngs([state.droneStartPos, ...state.waypoints]);
+      } else if (state.mode === 'jammer') {
+        state.jammerEnabled = true;
+        el.jamToggle.checked = true;
+        el.jamControls.classList.remove('opacity-45', 'pointer-events-none');
+        state.jammerPos = e.latlng;
+        jammerMarker.setLatLng(e.latlng);
+      }
+      updateSimulation();
+    });
+
+    repeaterMarker.on('drag', (e) => { state.repeaterPos = e.latlng; updateSimulation(); });
+    droneMarker.on('drag', (e) => {
+      state.dronePos = e.latlng;
+      state.droneStartPos = e.latlng;
+      if (state.waypoints.length > 0) pathLine.setLatLngs([state.droneStartPos, ...state.waypoints]);
+      updateSimulation();
+    });
+    jammerMarker.on('drag', (e) => { state.jammerPos = e.latlng; updateSimulation(); });
+
+    document.getElementById('clear-path-btn').addEventListener('click', () => {
+      state.waypoints = [];
+      waypointMarkers.forEach(m => map.removeLayer(m));
+      waypointMarkers = [];
+      pathLine.setLatLngs([]);
+    });
+
+    // Сворачивание панели на мобильных
+    const toggleBtn = document.getElementById('toggle-sidebar-btn');
+    const sidebar = document.getElementById('sidebar');
+    const sidebarBody = document.getElementById('sidebar-body');
+    let collapsed = false;
+    toggleBtn.addEventListener('click', () => {
+      collapsed = !collapsed;
+      sidebarBody.classList.toggle('hidden', collapsed);
+      sidebar.style.height = collapsed ? 'auto' : '';
+      setTimeout(() => { map.invalidateSize(); updateSimulation(); }, 250);
+    });
+
+    // =========================================================================
+    // 8. СИМУЛЯЦИЯ ПОЛЁТА
+    // =========================================================================
+    let routePts = [];
+    let currentSeg = 0;
+
+    function buildFlightRoute() {
+      const p = getParams();
+      if (state.waypoints.length > 0) {
+        return [state.droneStartPos, ...state.waypoints];
+      }
+      const target = destinationPoint(state.repeaterPos, p.repAz, 25000);
+      pathLine.setLatLngs([state.repeaterPos, target]);
+      return [state.repeaterPos, target];
+    }
+
+    function stepSimulation(ts) {
+      if (!state.simRunning) return;
+      if (!state.lastFrameTime) state.lastFrameTime = ts;
+      const dt = (ts - state.lastFrameTime) / 1000;
+      state.lastFrameTime = ts;
+
+      const p = getParams();
+      const stepDist = p.droneSpeed * dt * state.simSpeedMult;
+
+      if (currentSeg < routePts.length - 1) {
+        const target = routePts[currentSeg + 1];
+        const dist = state.dronePos.distanceTo(target);
+        if (dist <= stepDist) {
+          state.dronePos = target;
+          currentSeg++;
+        } else {
+          state.dronePos = destinationPoint(state.dronePos, getBearing(state.dronePos, target), stepDist);
+        }
+        droneMarker.setLatLng(state.dronePos);
+        updateSimulation();
+        requestAnimationFrame(stepSimulation);
+      } else {
+        state.simRunning = false;
+        state.lastFrameTime = null;
+      }
+    }
+
+    document.getElementById('sim-start').addEventListener('click', () => {
+      if (!state.simRunning) {
+        if (currentSeg === 0 || currentSeg >= routePts.length - 1) {
+          routePts = buildFlightRoute();
+          currentSeg = 0;
+          state.dronePos = routePts[0];
+          droneMarker.setLatLng(state.dronePos);
+        }
+        state.simRunning = true;
+        state.lastFrameTime = null;
+        requestAnimationFrame(stepSimulation);
+      }
+    });
+
+    document.getElementById('sim-pause').addEventListener('click', () => {
+      state.simRunning = false;
+      state.lastFrameTime = null;
+    });
+
+    document.getElementById('sim-reset').addEventListener('click', () => {
+      state.simRunning = false;
+      state.lastFrameTime = null;
+      currentSeg = 0;
+      state.dronePos = state.droneStartPos;
+      droneMarker.setLatLng(state.dronePos);
+      if (state.waypoints.length === 0) pathLine.setLatLngs([]);
+      updateSimulation();
+    });
+
+    window.addEventListener('resize', () => {
+      map.invalidateSize();
+      updateSimulation();
+    });
+
+    // Старт
+    updateSimulation();
+  </script>
+</body>
+</html>
